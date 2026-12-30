@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project decisions
+
+- All data and business actions go through `src/lib/api.ts` to the external FastAPI service at `VITE_API_BASE_URL`; no server functions, Supabase or mock data. Why: the backend is developed and deployed separately.
+- API schemas live only in `src/types/opsledger.ts` and are validated at runtime. Why: a contract mismatch must surface as an error, not wrong data.
+- `build:static` must keep producing a server-free site in `dist/client`. Why: the app is hosted as a Render Static Site.

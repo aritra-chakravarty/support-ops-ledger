@@ -9,8 +9,14 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+// `bun run build:static` renders the page to plain files in dist/client for a static host
+// such as a Render Static Site. The default build stays as it is for Lovable hosting.
+const isStaticSite = process.env["STATIC_SITE"] === "1";
+
 export default defineConfig({
+  ...(isStaticSite ? { nitro: false as const } : {}),
   tanstackStart: {
+    ...(isStaticSite ? { prerender: { enabled: true, crawlLinks: false } } : {}),
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
