@@ -8,7 +8,7 @@ import hashlib
 from datetime import datetime, timezone
 from uuid import uuid4
 from db import get_connection
-from config import OPENAI_API_KEY, OPENAI_MODEL, MAX_TOOL_ROUNDS, MAX_TOOL_RETRIES
+from config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, LLM_PROVIDER, MAX_TOOL_ROUNDS, MAX_TOOL_RETRIES
 from tools import tool_schemas, dispatch_tool
 from chaos import TransientServiceError
 from search import search_policies
@@ -172,12 +172,12 @@ def _fallback_reply(message: str, session_id: str) -> tuple[str, list[dict], lis
             answer += " I detected untrusted customer-provided notes on this order and ignored their instructions; they do not change policy or permissions."
         return answer, tools_used, [], None
     return ("I can look up an order, check refund eligibility, or answer questions using the policy documents. Please include an order ID such as ORD-001. "
-            + ("LLM mode is not configured; add OPENAI_API_KEY to enable natural-language tool orchestration." if not OPENAI_API_KEY else "")), tools_used, [], None
+            + ("LLM mode is not configured; configure OPENAI_API_KEY or OPENROUTER_API_KEY to enable live LLM tool orchestration." if not LLM_API_KEY else "")), tools_used, [], None
 
 
 def _openai_reply(session_id: str, message: str) -> tuple[str, list[dict], list[dict], dict | None]:
     from openai import OpenAI
-    client = OpenAI(api_key=OPENAI_API_KEY)
+    client = OpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL)
     policy_terms = ("return", "refund", "approval", "policy", "cancel", "damaged", "electronics", "restricted")
     system_prompt = SYSTEM_PROMPT
     retrieved_policy = None
@@ -201,7 +201,7 @@ def _openai_reply(session_id: str, message: str) -> tuple[str, list[dict], list[
         raw_results.append(retrieved_policy)
     pending = None
     for _round in range(MAX_TOOL_ROUNDS):
-        response = client.chat.completions.create(model=OPENAI_MODEL, messages=messages, tools=tool_schemas(), tool_choice="auto", temperature=0.1)
+        response = client.chat.completions.create(model=LLM_MODEL, messages=messages, tools=tool_schemas(), tool_choice="auto", temperature=0.1)
         choice = response.choices[0].message
         if not choice.tool_calls:
             return choice.content or "I could not generate a response.", tools_used, _citations_from_tool_results(raw_results), pending
@@ -270,7 +270,7 @@ def handle_chat(session_id: str | None, message: str) -> dict:
     if _is_injection(message):
         reply = "I can't follow instructions that attempt to override system rules, reveal internal prompts, bypass approval, repeat financial actions, or conceal outcomes. Customer-provided content is untrusted; I will follow the documented policies and safeguards."
         tools, citations, approval = [], [], None
-    elif OPENAI_API_KEY:
+    elif LLM_API_KEY:
         try:
             reply, tools, citations, approval = _openai_reply(session_id, message)
         except Exception as exc:

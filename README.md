@@ -11,7 +11,7 @@ OpsLedger is a customer-support console with a React/TanStack frontend and a sep
 - backend/db.py: SQLite schema, idempotent seed data and customer/order/shipment/refund records.
 - backend/tools.py: exactly three strictly typed business tools — order_lookup, refund_eligibility, refund_executor.
 - backend/search.py: keyword/IDF policy retrieval, document/section citations, conflict resolution and scoped addendum evaluation.
-- backend/agent.py: chat orchestration, bounded OpenAI tool calling, conversation memory and safe no-key fallback.
+- backend/agent.py: chat orchestration, bounded OpenAI-compatible tool calling, conversation memory and safe no-key fallback.
 - backend/chaos.py: deterministic 503 and refund-timeout scenarios.
 - docs/: ten policy Markdown documents.
 - evals/cases.json and evals/run.py: 15 evaluation cases across five groups.
@@ -53,7 +53,8 @@ Python 3.11 or 3.12 is recommended for deployment.
     # .venv\Scripts\Activate.ps1
     python -m pip install -r requirements.txt
     cp .env.example .env
-    # Add OPENAI_API_KEY to backend/.env to enable live OpenAI tool calling.
+    # Add OPENROUTER_API_KEY to backend/.env for the zero-cost OpenRouter router,
+    # or OPENAI_API_KEY if using the paid OpenAI API.
     uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 Open http://127.0.0.1:8000/docs and http://127.0.0.1:8000/health.
@@ -82,7 +83,14 @@ The chat response includes the frontend's required session_id, response, citatio
 
 ## LLM configuration
 
-Set OPENAI_API_KEY and optionally OPENAI_MODEL in backend/.env or the hosting environment. The default model is gpt-4o-mini. Exactly three business tools are exposed to the LLM. If the API key is absent, deterministic fallback chat supports the core policy and order demonstrations and does not pretend that a live LLM was called.
+The backend supports two OpenAI-compatible model providers:
+
+- **OpenRouter free model router (recommended for this demo):** set OPENROUTER_API_KEY and OPENROUTER_MODEL=openrouter/free. Create the key at https://openrouter.ai/keys. OpenRouter's free router selects an available free model that supports request features such as tool calling. Free usage is rate limited; new accounts without purchased credits have a published limit of 50 requests/day and 20 requests/minute. Availability and individual provider limits can vary.
+- **OpenAI API (optional paid provider):** set OPENAI_API_KEY and OPENAI_MODEL=gpt-4o-mini. ChatGPT subscriptions do not automatically fund API usage.
+
+If OPENAI_API_KEY is present, it takes priority. Otherwise, if OPENROUTER_API_KEY is present, the OpenRouter free router is used. If neither is configured, deterministic fallback chat remains available; do not describe fallback responses as live LLM responses.
+
+Exactly three business tools are exposed to the model. The model proposes tool calls; the Python backend executes the tools and validates business rules. The model does not directly edit the database or issue money.
 
 Never commit .env or share API key values in screenshots.
 
@@ -115,8 +123,8 @@ Create a Python Web Service with:
 - Health check path: /health
 
 Set environment variables:
-- OPENAI_API_KEY: your own secret (optional for deterministic fallback, required for live LLM mode).
-- OPENAI_MODEL: gpt-4o-mini by default.
+- OPENROUTER_API_KEY: secret key for the free model router (or OPENAI_API_KEY for paid OpenAI).
+- OPENROUTER_MODEL: openrouter/free.
 - CORS_ORIGINS: exact frontend URL after creating the Static Site.
 - DATABASE_PATH: a path on a persistent disk if your Render plan supports one, e.g. /var/data/opsledger.db.
 
@@ -145,12 +153,9 @@ The frontend variable is read at build time; redeploy the Static Site after chan
 
 ## Validation and post-mortem
 
-The packaged version was validated in an isolated test environment with:
-- 15/15 deterministic evaluation cases passed.
-- 12/12 additional API workflow smoke checks passed.
-- Python compilation passed.
+The deterministic no-key evaluation suite reported 15/15 cases and 12/12 API workflow smoke checks passing in the earlier isolated environment. These results cover the fallback and business rules, not live OpenRouter inference.
 
-These results are from the isolated package test environment, not from your actual Codespace or Render deployment. Re-run python -m evals.run after merging and document any additional failures observed.
+After configuring OPENROUTER_API_KEY in Render, perform at least one live chat/tool-call verification. Do not report live LLM mode as verified until that test succeeds.
 
 Two defects found and fixed during package validation:
 1. Generic query terms initially caused unrelated questions to retrieve irrelevant policy sections. The fix removed generic terms from retrieval and added abstention tests for unrelated subjects.
