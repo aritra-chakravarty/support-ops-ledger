@@ -1,0 +1,11 @@
+OpsLedger backend deployment (Render)
+
+Create a Python Web Service from this repository.
+Root Directory: backend
+Build Command: pip install -r requirements.txt
+Start Command: uvicorn main:app --host 0.0.0.0 --port $PORT
+Health Check Path: /health
+
+Set OPENAI_API_KEY as a secret and OPENAI_MODEL=gpt-4o-mini.
+After deploying the frontend, set CORS_ORIGINS to its exact origin and redeploy.
+For persistent data, mount a disk and set DATABASE_PATH=/var/data/opsledger.db.

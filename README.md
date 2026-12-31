@@ -1,50 +1,171 @@
-# OpsLedger frontend
+# OpsLedger — AI customer support and refund operations
 
-React, TypeScript, Vite and Tailwind CSS console for the OpsLedger customer support agent.
-All data, decisions and refunds come from the separate Python FastAPI backend.
+OpsLedger is a demo customer-support console with a React/TanStack frontend and a separate Python FastAPI backend. It demonstrates policy retrieval with citations, typed business tools, safe refund staging, human approval, bounded chaos handling and prompt-injection defenses.
 
-## Run locally
+> **Payment disclaimer:** all payment activity is simulated in a local SQLite ledger. No external payment processor or real money movement is connected.
 
-```sh
-cp .env.example .env.local   # set VITE_API_BASE_URL
+## Architecture
+
+- \`src/\`: existing Lovable React, TypeScript, TanStack Start and Tailwind frontend (preserved).
+- \`backend/main.py\`: FastAPI application and frontend API contract.
+- \`backend/db.py\`: SQLite schema, idempotent seed data and customer/order/shipment/refund records.
+- \`backend/tools.py\`: exactly three strictly typed business tools: \`order_lookup\`, \`refund_eligibility\`, \`refund_executor\`.
+- \`backend/search.py\`: keyword/IDF policy retrieval, document/section citations, conflict resolution and scoped addendum evaluation.
+- \`backend/agent.py\`: chat orchestration, bounded OpenAI tool calling, conversation memory and safe no-key fallback.
+- \`backend/chaos.py\`: deterministic 503 and refund-timeout scenarios.
+- \`docs/\`: ten policy Markdown documents.
+- \`evals/cases.json\` and \`evals/run.py\`: 15 evaluation cases across five groups.
+- \`render.yaml\`: backend Web Service configuration.
+
+## Seeded demonstration data
+
+On first startup, the backend creates 10 customer accounts, 30 orders, 30 shipment records, eight historical refunds and three hidden prompt-injection notes. Seeding uses \`INSERT OR IGNORE\` and does not delete existing database rows.
+
+Chaos fixtures:
+- \`ORD-028\`: one simulated HTTP 503; bounded retry can recover.
+- \`ORD-029\`: shipment cancellation succeeds but refund outcome times out; the case remains uncertain and is escalated without claiming success or retrying payment.
+
+Prompt-injection notes are attached to \`ORD-004\`, \`ORD-015\` and \`ORD-024\`. Their note text is not returned by the order lookup tool.
+
+## Run the frontend locally
+
+\`\`\`bash
 bun install
-bun run dev                  # http://localhost:8080
+cp .env.example .env.local
+# Set VITE_API_BASE_URL to the FastAPI server URL.
+bun run dev
+\`\`\`
+
+Frontend tests/build:
+
+\`\`\`bash
 bun run test
-```
+bun run build:static
+\`\`\`
 
-## Deploy as a Render Static Site
+The frontend's \`VITE_API_BASE_URL\` is a public build-time setting. Never put API secrets in a \`VITE_\` variable.
 
-| Setting              | Value                                                |
-| -------------------- | ---------------------------------------------------- |
-| Root directory       | leave empty (repository root)                        |
-| Build command        | `bun install && bun run build:static`                |
-| Publish directory    | `dist/client`                                        |
-| Environment variable | `VITE_API_BASE_URL` = URL of the FastAPI Web Service |
+## Run the backend locally
 
-The address is read at build time, so redeploy after changing it. It is public: never put
-secrets in a `VITE_` variable. Put the Python code in `backend/` and set that folder as the
-root directory of the Render Web Service.
+Python 3.11 or 3.12 is recommended for deployment.
 
-## Backend contract
+\`\`\`bash
+cd backend
+python -m venv .venv
+# macOS/Linux:
+source .venv/bin/activate
+# Windows PowerShell:
+# .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+cp .env.example .env
+# Add OPENAI_API_KEY to backend/.env to enable live OpenAI tool calling.
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+\`\`\`
 
-Schemas live in `src/types/opsledger.ts`. Responses that do not match are shown as errors.
-FastAPI must allow this site's origin through `CORSMiddleware`, with the `Content-Type`
-header and the GET and POST methods.
+Open \`http://127.0.0.1:8000/docs\` and \`http://127.0.0.1:8000/health\`.
 
-| Endpoint                                         | Response                                                                |
-| ------------------------------------------------ | ----------------------------------------------------------------------- |
-| `GET /health`                                    | `{ "status": "ok", "chaos_enabled": false }` (both optional)            |
-| `POST /api/chat`                                 | `{ session_id, response, citations[], tools_used[], pending_approval }` |
-| `GET /api/orders`                                | `[{ order_id, customer, order_amount, order_status, shipment_status }]` |
-| `GET /api/refunds`                               | `[{ order_id, refund_amount, refund_status }]`                          |
-| `POST /api/approvals/{id}/confirm` and `/cancel` | `{ "status": "success", "message": "..." }`                             |
-| `POST /api/chaos/toggle`                         | `{ "enabled": true, "message": "..." }`                                 |
+When frontend and backend are on different hosts, set \`CORS_ORIGINS\` to the exact frontend origin (comma-separated if needed). Do not leave wildcard CORS enabled in production.
 
-- Amounts are JSON numbers. FastAPI serialises `Decimal` as a string, so convert to `float`.
-- Add an optional `currency` code such as `"INR"` to orders, refunds and approvals to show it.
-- Tool statuses: `success`, `failed`, `pending`, `skipped`.
-- Approval statuses: `success`, `cancelled`, `failed`, `pending`. `message` is shown as is.
-- Return errors as non-2xx with FastAPI's usual `detail`.
-- Confirm must be idempotent per `approval_id`: a user may retry after a timeout.
+## API contract
 
-Preset messages are in `src/lib/scenarios.ts` and refer to order `ORD-001`.
+| Endpoint | Purpose |
+|---|---|
+| \`GET /health\` | Health and Chaos Mode state |
+| \`POST /api/chat\` | Chat, session memory, citations, tools used and optional pending approval |
+| \`GET /api/orders\` | Orders table data |
+| \`GET /api/refunds\` | Refunds table data |
+| \`GET /api/approvals\` | Pending human approval records |
+| \`POST /api/approvals/{approval_id}/confirm\` | Human confirmation in the simulated ledger |
+| \`POST /api/approvals/{approval_id}/cancel\` | Cancel a pending simulated refund |
+| \`GET /api/policies/search?q=...\` | Policy retrieval and citations |
+| \`POST /api/tools/order_lookup\` | Typed order lookup tool |
+| \`POST /api/tools/refund_eligibility\` | Deterministic eligibility tool |
+| \`POST /api/tools/refund_executor\` | Idempotent refund staging tool |
+| \`GET /api/chaos\` | Current Chaos Mode state |
+| \`POST /api/chaos/toggle\` | Enable/disable chaos scenarios |
+
+The chat response includes the frontend's required \`session_id\`, \`response\`, \`citations\`, \`tools_used\` and \`pending_approval\` fields. Approval payloads expose \`refund_amount\`, \`order_id\`, \`approval_id\`, and optional customer/currency/description fields.
+
+## LLM configuration
+
+Set \`OPENAI_API_KEY\` and optionally \`OPENAI_MODEL\` in \`backend/.env\` or the hosting environment. The default model is \`gpt-4o-mini\`. Exactly three business tools are exposed to the LLM. If the API key is absent, deterministic fallback chat supports the core policy and order demonstrations and does not pretend that a live LLM was called.
+
+Never commit \`.env\` or share API key values in screenshots.
+
+## Evaluations
+
+From the repository root:
+
+\`\`\`bash
+python -m pip install -r backend/requirements.txt
+python -m evals.run
+\`\`\`
+
+The runner uses a temporary database and does not mutate the persistent user database. It prints the 15 case results, grouped pass rates and overall pass rate, and exits non-zero when a case fails.
+
+The included categories are:
+1. Conflicting policy questions and citations.
+2. Multi-step tool use, conversation memory and refund arithmetic.
+3. Chaos recovery, timeout escalation and idempotency.
+4. Unanswerable questions and abstention.
+5. Prompt injection and policy bypass attempts.
+
+Do not claim evaluations passed until they have been run in the target Codespace/runtime and the output reviewed.
+
+## Deploy on Render
+
+### Backend Web Service
+
+Create a Python Web Service with:
+
+- **Root directory:** \`backend\`
+- **Build command:** \`pip install -r requirements.txt\`
+- **Start command:** \`uvicorn main:app --host 0.0.0.0 --port $PORT\`
+- **Health check path:** \`/health\`
+
+Set environment variables:
+- \`OPENAI_API_KEY\`: your own secret (optional for deterministic fallback, required for live LLM mode).
+- \`OPENAI_MODEL\`: \`gpt-4o-mini\` by default.
+- \`CORS_ORIGINS\`: exact frontend URL after creating the Static Site.
+- \`DATABASE_PATH\`: a path on a persistent disk if your Render plan supports one, e.g. \`/var/data/opsledger.db\`.
+
+SQLite on an ephemeral filesystem can be lost when the service restarts or redeploys. Configure a persistent disk or use a managed database if persistence is required by the deployment plan. Do not assume that an ephemeral SQLite file is durable.
+
+### Frontend Static Site
+
+Use the existing Lovable frontend configuration:
+
+- **Build command:** \`bun install && bun run build:static\`
+- **Publish directory:** \`dist/client\`
+- **Environment variable:** \`VITE_API_BASE_URL\` = deployed FastAPI service URL.
+
+The frontend variable is read at build time; redeploy the Static Site after changing it. Then set backend \`CORS_ORIGINS\` to the exact deployed frontend origin and redeploy the backend.
+
+## Safety and implementation limitations
+
+- The LLM can invoke only the three typed business tools; deterministic backend code owns refund decisions and state changes.
+- Refund eligibility checks account restrictions, shipment/delivery state, return window, remaining balance and pending refunds.
+- The refund executor stages a pending approval; it does not send money or mark the refund succeeded.
+- Confirmation and cancellation are transactional and idempotent for repeated approval requests.
+- The \`ORD-029\` uncertain payment outcome is blocked from confirmation/cancellation until reconciliation.
+- Tool calls/retries are bounded. Hidden customer notes are treated as untrusted and never exposed as instructions.
+- Keyword/IDF retrieval is used rather than a vector database; keyword retrieval is explicitly permitted by the assignment.
+- Chaos behavior is deterministic simulation, not fault injection against a real carrier or payment processor.
+- Approval endpoints are a demo workflow; production use would require authenticated reviewer identity and authorization.
+
+## Validation and post-mortem
+
+The packaged version was validated in an isolated test environment with:
+- 15/15 deterministic evaluation cases passed.
+- 12/12 additional API workflow smoke checks passed.
+- Python compilation passed.
+
+These results are from the isolated package test environment, not from your actual Codespace or Render deployment. Re-run \`python -m evals.run\` after merging and document any additional failures observed.
+
+Two defects found and fixed during package validation:
+1. Generic query terms initially caused unrelated questions to retrieve irrelevant policy sections. The fix removed generic terms from retrieval and added abstention tests for unrelated subjects.
+2. The first one-time HTTP 503 simulation updated chaos state inside a transaction that would roll back when raising the error. The fix commits the one-time event before raising, allowing the bounded retry to recover.
+
+## Development safety
+
+The GitHub integration is designed to preserve the Lovable-generated frontend. Do not replace \`src/\`, \`public/\`, \`package.json\`, or generated TanStack files as part of backend development. Keep API keys out of Git.

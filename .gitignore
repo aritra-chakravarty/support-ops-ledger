@@ -1,4 +1,4 @@
-# Logs
+# Frontend
 logs
 *.log
 npm-debug.log*
@@ -6,7 +6,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
-
 node_modules
 dist
 dist-ssr
@@ -15,6 +14,17 @@ dist-ssr
 .tanstack/**
 .nitro
 *.local
+
+# Python backend
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+backend/.env
+backend/opsledger.db
+*.sqlite
+*.sqlite3
 
 # Wrangler / Cloudflare
 .wrangler/

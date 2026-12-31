@@ -1,0 +1,50 @@
+OPSLEDGER OVERLAY — LOCAL VALIDATION REPORT
+
+Validation date: 2026-12-31 (isolated package environment)
+
+1. Python compile check
+   Result: PASS
+   Command: python -m compileall -q backend evals
+
+2. Required evaluation suite
+   Result: PASS — 15/15 (100%)
+   Group 1 policy conflicts/citations: 3/3
+   Group 2 tool lookup/eligibility/memory/math: 3/3
+   Group 3 chaos/idempotency/recovery: 3/3
+   Group 4 abstention: 3/3
+   Group 5 prompt-injection refusal: 3/3
+   Command: python -m evals.run
+
+3. API workflow smoke tests
+   Result: PASS — 12/12 checkpoints
+   Covered health, chaos toggle, 10 customers/30 orders/30 shipments/3 hidden notes,
+   orders/refunds API, fallback chat contract, over-balance rejection,
+   staged refund, approval confirmation, approval cancellation, and blocking
+   confirmation for the ORD-029 uncertain payment outcome.
+
+4. Existing-database compatibility check
+   Result: PASS
+   Simulated the prior Codespaces schema, added new tables and seed rows, and
+   verified an existing customer record was preserved.
+
+5. Safe overlay merge check
+   Result: PASS
+   Verified frontend src/ content and an existing SQLite database file were
+   preserved, the original backend was backed up, and the overlay merged.
+
+6. Not verified in this environment
+   - The user's live Codespaces repository has not been modified by this package.
+   - The Lovable frontend has not been run against this backend overlay yet.
+   - OpenAI tool calling needs the user's OPENAI_API_KEY and has not been tested
+     against an external LLM provider.
+   - No Render service has been created or deployed from this environment.
+   - The payment provider is simulated; no real money movement is implemented.
+
+Do not report the unverified items above as completed. Run the test suite again
+inside the merged Codespaces project before committing/deploying.
+
+Integration review against the existing Lovable frontend contract:
+- Verified the frontend Zod response shapes in src/types/opsledger.ts.
+- Corrected backend chat pending-approval serialization to include approval_id, order_id, refund_amount, and optional customer/currency/description.
+- Re-ran the deterministic suite after this contract fix: 15/15 passed and 12/12 API workflow checks passed in the isolated validation environment.
+- The package has not yet been run in the user's actual Codespace or deployed on Render.
