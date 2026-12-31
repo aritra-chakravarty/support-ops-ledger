@@ -180,9 +180,11 @@ def _openai_reply(session_id: str, message: str) -> tuple[str, list[dict], list[
     client = OpenAI(api_key=OPENAI_API_KEY)
     policy_terms = ("return", "refund", "approval", "policy", "cancel", "damaged", "electronics", "restricted")
     system_prompt = SYSTEM_PROMPT
+    retrieved_policy = None
     if any(term in message.lower() for term in policy_terms):
         policy = search_policies(message)
         if policy.get("supported"):
+            retrieved_policy = policy
             evidence = []
             for row in policy.get("results", [])[:8]:
                 evidence.append(f"[{row['citation']}] {row['section_heading']}: {row['text']}")
@@ -195,6 +197,8 @@ def _openai_reply(session_id: str, message: str) -> tuple[str, list[dict], list[
     if not messages or messages[-1].get("role") != "user":
         messages.append({"role":"user","content":message})
     tools_used, raw_results = [], []
+    if retrieved_policy:
+        raw_results.append(retrieved_policy)
     pending = None
     for _round in range(MAX_TOOL_ROUNDS):
         response = client.chat.completions.create(model=OPENAI_MODEL, messages=messages, tools=tool_schemas(), tool_choice="auto", temperature=0.1)
