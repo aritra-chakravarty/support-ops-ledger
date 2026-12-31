@@ -29,7 +29,7 @@
       "cases": [
         {"id":"D1","description":"Abstain on unsupported lunar colony warranty question.","type":"abstain_lunar"},
         {"id":"D2","description":"Abstain on unsupported cryptocurrency staking policy.","type":"abstain_crypto"},
-        {"id":"D3","description":"Abstain on unsupported employee annual leave entitlement.","type":"abstain_leave"}
+        {"id":"D3","description":"Abstain on unsupported employee leave policy.","type":"abstain_leave"}
       ]
     },
     {
